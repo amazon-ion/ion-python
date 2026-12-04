@@ -15,6 +15,6 @@
 """
 Amazon Ion
 """
-__version__ = "0.16.0"
+__version__ = "0.16.1"
 from pkgutil import extend_path
 __path__ = extend_path(__path__, __name__)
