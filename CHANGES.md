@@ -1,3 +1,6 @@
+### 0.16.1 (2026-12-04)
+* Update ion-c to v1.1.7 (#471)
+
 ### 0.16.0 (2026-11-13)
 * Drop support for Python 3.9; add Python 3.14 (#463)
 * Fix a double decref of annotations in the C extension that could crash on Python 3.14 (#463)
