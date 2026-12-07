@@ -1,10 +1,15 @@
+import io
 import os
+import sys
 import time
 from os.path import abspath, join, dirname
+from pathlib import Path
+
+import pytest
 
 from amazon.ion import simpleion
 from amazon.ion.equivalence import ion_equals
-from amazon.ionbenchmark import Format, benchmark_spec
+from amazon.ionbenchmark import Format, benchmark_spec, ion_benchmark_cli
 from amazon.ionbenchmark.Format import format_is_ion, format_is_cbor, format_is_json, rewrite_file_to_format
 from amazon.ionbenchmark.benchmark_spec import BenchmarkSpec
 from amazon.ionbenchmark.ion_benchmark_cli import TOOL_VERSION
@@ -233,3 +238,37 @@ def test_multiple_top_level_values(args):
     (error_code, _, _) = run_cli([f'{command}', file, '--format', f'{format_option}', '--io-type', 'file'])
     assert not error_code
 
+
+@pytest.mark.parametrize('system, encoding', [('Windows', 'cp1252'), ('Linux', 'utf-8')])
+@pytest.mark.parametrize('quiet', [False, True])
+@pytest.mark.parametrize('regression', [False, True])
+def test_compare_table_output(monkeypatch, system, encoding, quiet, regression):
+    fixtures = Path(__file__).parent / 'benchmark_sample_data' / 'compare'
+    previous = fixtures / 'cats_baseline.ion'
+    current = fixtures / ('cats_large_regression.ion' if regression else 'cats_baseline.ion')
+    args = ['ion_benchmark_cli.py', 'compare', str(previous), str(current), '--fail']
+    if quiet:
+        args.append('--quiet')
+    monkeypatch.setattr(sys, 'argv', args)
+    monkeypatch.setattr(ion_benchmark_cli.platform, 'system', lambda: system)
+    buffer = io.BytesIO()
+    stream = io.TextIOWrapper(buffer, encoding=encoding)
+    monkeypatch.setattr(sys, 'stdout', stream)
+
+    if regression:
+        with pytest.raises(SystemExit, match='One or more regressions detected'):
+            ion_benchmark_cli.compare_command()
+    else:
+        ion_benchmark_cli.compare_command()
+    stream.flush()
+    output = buffer.getvalue().decode(encoding)
+    if quiet:
+        assert output == ''
+    else:
+        assert 'file_size(B)' in output
+        assert 'time_mean(ns)' in output
+        assert '(ion_text,loads,cat.ion)' in output
+        if system == 'Windows':
+            assert '+-' in output
+        else:
+            assert '\u2552' in output

@@ -111,9 +111,10 @@ def compare_command():
             with open(output_file_for_comparison, 'bw') as o:
                 ion.dump(report, o, binary=False)
 
-        # Disabled tabulate method on Windows due to the issue#307 - https://github.com/amazon-ion/ion-python/issues/307
-        if not args['--quiet'] and platform.system() != 'Windows':
-            print(tabulate(report, tablefmt='fancy_grid', headers='keys'))
+        if not args['--quiet']:
+            # Use ASCII borders for Windows consoles with legacy encodings.
+            tablefmt = 'grid' if platform.system() == 'Windows' else 'fancy_grid'
+            print(tabulate(report, tablefmt=tablefmt, headers='keys'))
 
         if has_regression:
             if args['--fail']:
