@@ -182,14 +182,20 @@ _TOP_LEVEL_VALUES = (
 
     (b'\x6F', e_timestamp()),
     (b'\x63\xC0\x0F\xE0', e_timestamp(_ts(2016, precision=_PREC_YEAR))), # -00:00
-    (b'\x63\x80\x0F\xE0', e_timestamp(_ts(2016, off_hours=0, precision=_PREC_YEAR))),
+    # Offsets are ignored unless the timestamp contains an hour and minute.
+    (b'\x63\x80\x0F\xE0', e_timestamp(_ts(2016, precision=_PREC_YEAR))),
+    (b'\x62\xC1\x81', e_timestamp(_ts(1, precision=_PREC_YEAR))),
     (
         b'\x64\x81\x0F\xE0\x82',
-        e_timestamp(_ts(2016, 2, 1, 0, 1, off_minutes=1, precision=_PREC_MONTH))
+        e_timestamp(_ts(2016, 2, precision=_PREC_MONTH))
     ),
     (
         b'\x65\xFC\x0F\xE0\x82\x82',
-        e_timestamp(_ts(2016, 2, 1, 23, 0, off_hours=-1, precision=_PREC_DAY))
+        e_timestamp(_ts(2016, 2, 2, precision=_PREC_DAY))
+    ),
+    (
+        b'\x67\x80\x0F\xE0\x82\x82\x87\x80',
+        e_timestamp(_ts(2016, 2, 2, 7, 0, off_hours=0, precision=_PREC_MINUTE))
     ),
     (
         b'\x68\x43\xA4\x0F\xE0\x82\x82\x87\x80',

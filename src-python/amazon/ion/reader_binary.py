@@ -541,12 +541,6 @@ def _timestamp_factory(data):
 
         precision = TimestampPrecision.YEAR
         off_sign, off_value = _parse_var_int_components(buf, signed=True)
-        off_value *= off_sign
-        if off_sign == -1 and off_value == 0:
-            # -00:00 (unknown UTC offset) is a naive datetime.
-            tz = None
-        else:
-            tz = OffsetTZInfo(timedelta(minutes=off_value))
         year = _parse_var_int(buf, signed=False)
 
         if buf.tell() == end:
@@ -562,12 +556,19 @@ def _timestamp_factory(data):
             precision = TimestampPrecision.DAY
 
         if buf.tell() == end:
+            # Binary timestamps always encode an offset, but it only applies to a time of day.
+            tz = None
             hour = 0
             minute = 0
         else:
             hour = _parse_var_int(buf, signed=False)
             minute = _parse_var_int(buf, signed=False)
             precision = TimestampPrecision.MINUTE
+            if off_sign == -1 and off_value == 0:
+                # -00:00 (unknown UTC offset) is a naive datetime.
+                tz = None
+            else:
+                tz = OffsetTZInfo(timedelta(minutes=off_sign * off_value))
 
         if buf.tell() == end:
             second = 0
