@@ -15,12 +15,15 @@
 from itertools import chain
 from typing import Sequence, Any, NamedTuple
 
+from pytest import raises
+
 from tests import parametrize, listify
 from tests.reader_util import reader_scaffold, add_depths
 from tests.event_aliases import *
 
 from amazon.ion.exceptions import IonException, CannotSubstituteTable
 from amazon.ion.reader_managed import managed_reader, _ImportDesc, _IonManagedThunkEvent
+from amazon.ion.simpleion import loads
 from amazon.ion.symbols import shared_symbol_table, local_symbol_table, \
                                SymbolToken, ImportLocation, \
                                SymbolTableCatalog, \
@@ -449,3 +452,73 @@ def test_managed_thunk_event():
 
     assert thunk_event.derive_field_name(lambda: _tok(u'bar', None)) \
         == event.derive_field_name(_tok(u'bar', None))
+
+
+_DUPLICATE_LST_FIELDS = (
+    'symbols:["a"],symbols:["b"]',
+    'symbols:[],symbols:["a"]',
+    'symbols:["a"],symbols:[]',
+    'imports:[],imports:[]',
+    'imports:[],imports:$ion_symbol_table',
+    'imports:$ion_symbol_table,imports:[]',
+    'symbols:["a"],imports:[],symbols:["b"],imports:[]',
+    'symbols:0,symbols:["a"]',
+    'symbols:["a"],symbols:0',
+    'imports:0,imports:[]',
+    'imports:[],imports:other_symbol',
+    'symbols:{ignored:1},symbols:["a"]',
+    'imports:{ignored:1},imports:[]',
+    "'symbols':[],symbols:[]",
+)
+
+
+@parametrize(*((fields, eager) for fields in _DUPLICATE_LST_FIELDS for eager in (True, False)))
+def test_repeated_local_symbol_table_fields(params):
+    fields, eager = params
+    text = '$ion_symbol_table::{%s} 1' % fields
+    with raises(IonException):
+        list(loads(text, catalog=SymbolTableCatalog(), single_value=False, parse_eagerly=eager))
+
+
+_VALID_LST_FIELDS = (
+    ('$ion_symbol_table::{symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:[],imports:[]} 1', [1]),
+    ('$ion_symbol_table::{imports:[],symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:["a"],imports:[]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:0} 1', [1]),
+    ('$ion_symbol_table::{imports:other_symbol} 1', [1]),
+    ('$ion_symbol_table::{name:"ignored",name:"also ignored",symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{ignored:{symbols:[],symbols:[]},symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:null,symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:["a"],symbols:null.list} $10', ['a']),
+    ('$ion_symbol_table::{symbols:null.symbol,symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{symbols:null.list,symbols:null.struct} 1', [1]),
+    ('$ion_symbol_table::{imports:null,imports:[],symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{imports:[],imports:null.list,symbols:["a"]} $10', ['a']),
+    ('$ion_symbol_table::{imports:null.list,imports:null.struct} 1', [1]),
+    ('$ion_symbol_table::{symbols:["a"]} $10 $ion_symbol_table::{symbols:["b"]} $10', ['a', 'b']),
+    ('$ion_symbol_table::{symbols:["a"]} $10 '
+     '$ion_symbol_table::{imports:$ion_symbol_table,symbols:["b"]} $10 $11', ['a', 'a', 'b']),
+    ('$ion_symbol_table::{imports:['
+     '{name:"shared",version:1,max_id:1},{name:"shared",version:1,max_id:1}],'
+     'symbols:["c"]} $10 $11 $12', ['a', 'a', 'c']),
+)
+
+
+@parametrize(*((text, expected, eager) for text, expected in _VALID_LST_FIELDS for eager in (True, False)))
+def test_valid_local_symbol_table_fields(params):
+    text, expected, eager = params
+    catalog = SymbolTableCatalog()
+    catalog.register(shared_symbol_table('shared', 1, ['a', 'b']))
+    values = list(loads(text, catalog=catalog, single_value=False, parse_eagerly=eager))
+    assert [value.text if isinstance(value, SymbolToken) else value for value in values] == expected
+
+
+@parametrize(*((annotation, eager) for annotation in ('', 'other::$ion_symbol_table::')
+              for eager in (True, False)))
+def test_repeated_fields_in_user_struct(params):
+    annotation, eager = params
+    values = list(loads(annotation + '{symbols:1,symbols:2,imports:3,imports:4}',
+                        catalog=SymbolTableCatalog(), single_value=False, parse_eagerly=eager))
+    assert values[0].get_all_values('symbols') == [1, 2]
+    assert values[0].get_all_values('imports') == [3, 4]

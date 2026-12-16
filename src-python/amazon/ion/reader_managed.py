@@ -212,6 +212,7 @@ def _imports_handler(ctx, imports, whence):
 def _local_symbol_table_handler(ctx):
     symbols = []
     imports = None
+    seen_fields = set()
 
     ion_event, self = yield
     while True:
@@ -224,6 +225,12 @@ def _local_symbol_table_handler(ctx):
             field_name = None
         else:
             field_name = ctx.resolve(ion_event.field_name).text
+
+        if field_name in (TEXT_IMPORTS, TEXT_SYMBOLS) \
+                and (event_type is IonEventType.CONTAINER_START or ion_event.value is not None):
+            if field_name in seen_fields:
+                raise IonException('Multiple %s fields in a local symbol table.' % field_name)
+            seen_fields.add(field_name)
 
         trans = Transition(NEXT_EVENT, self)
         if event_type is IonEventType.CONTAINER_START:
