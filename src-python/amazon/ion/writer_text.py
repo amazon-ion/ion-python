@@ -243,9 +243,14 @@ _DOUBLE_QUOTE = b'"'
 # all typed nulls (such as null.int) and the +inf, and -inf keywords are covered by this regex
 _UNQUOTED_SYMBOL_REGEX = re.compile(r'\A[a-zA-Z$_][a-zA-Z0-9$_]*\Z')
 _ADDITIONAL_SYMBOLS_REQUIRING_QUOTES = set(['nan', 'null', 'false', 'true'])
+# "$0", "$1", ... written without quotes are symbol ID references, so symbol
+# text of that shape must be quoted to keep its text.
+_SYMBOL_ID_REGEX = re.compile(r'\A\$[0-9]+\Z')
 
 def _symbol_needs_quotes(text):
-    return text in _ADDITIONAL_SYMBOLS_REQUIRING_QUOTES or _UNQUOTED_SYMBOL_REGEX.search(text) is None
+    return (text in _ADDITIONAL_SYMBOLS_REQUIRING_QUOTES
+            or _SYMBOL_ID_REGEX.search(text) is not None
+            or _UNQUOTED_SYMBOL_REGEX.search(text) is None)
 
 def _serialize_symbol_value(value, suffix=b''):
     # TODO Support not quoting operators in s-expressions: https://amazon-ion.github.io/ion-docs/docs/symbols.html
