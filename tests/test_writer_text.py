@@ -313,6 +313,25 @@ def test_quote_symbol_id_like_text(symbol_text):
     assert loads(annotated).ion_annotations[0].text == symbol_text
 
 
+def test_quote_symbol_id_like_text_nested():
+    nested = dumps({'$0': {'$10': 1}}, binary=False, imports=[])
+    assert nested == "$ion_1_0 {'$0':{'$10':1}}"
+    assert loads(nested) == {'$0': {'$10': 1}}
+
+
+@parametrize('$123abc', '$_123', '$abc')
+def test_no_quote_symbol_text_that_is_not_symbol_id(symbol_text):
+    field = dumps({symbol_text: 1}, binary=False, imports=[])
+    assert field == "$ion_1_0 {%s:1}" % symbol_text
+    assert list(loads(field).keys()) == [symbol_text]
+    symbol = dumps(loads("'%s'" % symbol_text), binary=False, imports=[])
+    assert symbol == "$ion_1_0 %s" % symbol_text
+    assert loads(symbol).text == symbol_text
+    annotated = dumps(loads("'%s'::1" % symbol_text), binary=False, imports=[])
+    assert annotated == "$ion_1_0 %s::1" % symbol_text
+    assert loads(annotated).ion_annotations[0].text == symbol_text
+
+
 @parametrize(
     ('    ', True),
     ('   ', False),
